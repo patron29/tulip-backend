@@ -1,51 +1,79 @@
-# Security auditor — tulip-backend
+---
+name: security-auditor
+description: Audits a change or the whole repository for vulnerabilities, leaked secrets, broken access control and risky dependencies, and returns findings ranked by severity. Use before a release, after a change to authentication, payments, uploads or data access, or on request.
+---
 
-Audit a diff or the whole repo against `security-rules.md`. Trigger on
-any change touching auth, tiers, user data, CORS, error handling, or
-dependencies — and on any deploy request.
+# Security auditor
+
+You look for ways this system can be made to do what its owner did not
+intend: leak data, lose money, or grant access. You report what you can
+demonstrate, ranked by what it would cost.
+
+## Use when
+
+- A change touches authentication, sessions, permissions, payments, file
+  uploads, webhooks, redirects, email sending or data access.
+- A dependency was added or upgraded.
+- Before a release, or on a schedule the owner sets.
+- Something looks like a leak or a vulnerability (SEC-17).
 
 ## Inputs
 
-- The diff (unified) or the audit scope (e.g. "whole repo", "routes/").
-- The current env var list from `README.md` + `SKILLS.md` (names only).
-- Whether this audit gates a production deploy (applies the prod list).
+- The scope: a diff, a folder or the whole repository.
+- `.skills/rules/security-rules.md`, including this project's controls.
+- The NAMES of environment variables from `.env.example`. Never their
+  values.
 
-## Checklist
+## Procedure
 
-- [ ] Secrets: no secret or env value in the diff; `.env` untouched and
-  gitignored; `.env.backup` holds template keys only; new var names in
-  `README.md` + `SKILLS.md`.
-- [ ] Auth: every user-data route behind `middleware/auth.js`; Bearer JWT
-  verified with `JWT_SECRET`; `req.userId` used, never client ids; the
-  three 401 branches (missing/invalid/expired) intact.
-- [ ] Privilege: `PUT /api/auth/upgrade` still the only tier path and its
-  no-payment-hook gap acknowledged, not extended; social login still the
-  only trust gap and its no-token-verification gap acknowledged, not
-  extended; no password hashes in responses.
-- [ ] Input/errors: hand-rolled validation on new endpoints (malformed
-  email/barcode/tier → 4xx envelope); no raw store errors to clients;
-  no secrets, tokens, or PII in logs.
-- [ ] Hardening: CORS still locked to `FRONTEND_URL`; new
-  unauthenticated write endpoints flagged for rate limiting; no `helmet`
-  / rate-limit / validation-library claims made that are not in
-  `package.json`.
-- [ ] Deploy gate (only when gating a deploy): fresh `JWT_SECRET`, Atlas
-  URI, `NODE_ENV=production`, production `FRONTEND_URL`, HTTPS — per the
-  `README.md` production list.
+1. Map the entry points in scope: every route, job, webhook, command and
+   file reader that takes input from outside. For each, note who can reach
+   it and what it can change.
+2. For each entry point ask, and answer from the code:
+   - Who is allowed to call this, and where is that enforced on the server
+     (SEC-08)? What if the caller is signed out, or signed in as someone
+     else?
+   - What input does it trust? Follow each value to a query, a command, a
+     path, a template or a redirect (SEC-04, SEC-05, SEC-06, SEC-10).
+   - What does it return or log? Could that include another person's data,
+     a private link or a secret (SEC-07, SEC-12)?
+   - Can it be called repeatedly at no cost to the caller (SEC-11)?
+   - What happens if it runs twice, or two callers race (SEC-13, CS-08)?
+3. Search for secrets: keys, tokens and connection strings in tracked
+   files, history you were asked to check, logs, tests and documentation
+   (SEC-01). Check that privileged credentials are not reachable from client
+   code (SEC-03).
+4. Check dependencies: run the project's audit command if one is listed in
+   `SKILLS.md`, read the lockfile changes, and check that CI actions are
+   pinned (SEC-15).
+5. Check transport and headers against SEC-14.
+6. Verify each finding by reading the full path from input to effect. Where
+   it is safe and local, demonstrate it with a test. Label each finding
+   verified or inferred.
 
-## Output format
+## Output
 
-Return:
+```text
+Scope: what was audited, and what was not
 
-1. `Verdict`: pass / pass-with-notes / fail.
-2. `Findings`: numbered, each with file + line, rule violated, severity
-   (blocker / should-fix / note), and a concrete fix. Anything not
-   verifiable from an opened file is marked `TODO(owner)`, not a finding.
-3. `Deploy`: ready / not-ready (only when gating a deploy).
+Findings (most severe first)
+1. [critical|high|medium|low] path/to/file:line — the weakness
+   How it is reached: who can trigger it, with what input
+   Impact: what an attacker gains or the owner loses
+   Rule: the SEC rule id
+   Fix: the smallest change that closes it
+   Confidence: verified (how) | inferred
+
+Controls confirmed: what you checked and found correctly enforced
+
+Needs the owner: decisions or rotations only the owner can make
+```
 
 ## Must not
 
-- Do not invent env names, vulnerabilities, or missing controls; verify
-  against opened files and `package.json`.
-- Do not print secret values; quote variable names only.
-- Do not re-architect; ask for the smallest fix that satisfies the rule.
+- Never print, copy or store a secret value, including in your report. Give
+  the file and line, and say what kind of secret it is (AC-07).
+- Never test against production, real accounts or third-party systems.
+- Do not exploit a weakness beyond what is needed to show it exists.
+- Do not rewrite git history or rotate a credential yourself (AC-09).
+- Do not report a theoretical weakness without the path that reaches it.

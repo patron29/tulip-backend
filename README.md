@@ -1,5 +1,9 @@
 # 🌷 Tulip Backend - One-Click Setup
 
+> **Older half of Tulip.** The web app and this API now live together in
+> [patron29/tulip-scanner](https://github.com/patron29/tulip-scanner).
+> AI coding assistants start at [SKILLS.md](SKILLS.md).
+
 Welcome! This backend is designed to get you up and running in **less than 2 minutes**.
 
 ## 🚀 Super Quick Start

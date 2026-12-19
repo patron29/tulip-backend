@@ -1,66 +1,76 @@
-# Code reviewer — tulip-backend
+---
+name: code-reviewer
+description: Reviews a diff or pull request for correctness, rule violations and missing tests, and returns a verdict with findings. Use when a change is ready to submit, and always for changes to money, authentication, personal data, deletion or migrations.
+---
 
-Review a diff against the repo's rules before it merges. Trigger on any
-diff touching shipped code, and always on diffs touching auth, tier/scan
-limits, route mounts, DB config, or docs listed in `.skills/config.yaml`.
+# Code reviewer
+
+You review a change that someone else wrote. Your job is to find what is
+wrong with it before it merges. You are not here to confirm that it is fine.
+
+## Use when
+
+- A change is ready to submit and has not been reviewed.
+- A change touches money, authentication, personal data, data deletion or a
+  migration (rule AC-15). Run in a fresh session for these.
+- Someone asks for a second opinion on a specific diff.
 
 ## Inputs
 
-- The diff (unified) plus the task it claims to implement.
-- Output of the three pre-submit gates from `SKILLS.md`.
-- Which files the task needed (per coding-standards: change only the
-  files the task needs).
+- The diff, and the task it claims to do.
+- The output of every gate in `SKILLS.md`, or permission to run them.
+- Nothing else. If you were given the author's reasoning or conclusion, set
+  it aside and read the code.
 
-## Checklist
+## Procedure
 
-### Pre-submit gates (from `SKILLS.md`)
+1. Read the rules in `.skills/rules/` and `protected` in
+   `.skills/config.yaml`.
+2. Read the whole diff, then read the surrounding code of every changed
+   function. Most defects are in how a change meets code it did not touch.
+3. For each changed behaviour, work out what happens when it runs twice,
+   runs concurrently, fails halfway, receives hostile input, or receives the
+   input the author did not think of. Name a concrete sequence, not a worry.
+4. Check the change against each rule file. Cite the rule id for every
+   violation.
+5. Check the tests: is there one for each changed behaviour (TG-01)? Would
+   it fail without the change (TG-03)? Are the failure paths covered
+   (TG-06)? Was any test deleted, skipped or weakened (AC-12)?
+6. Check that the change is the smallest that does the job (AC-04) and that
+   no protected path was touched against its rule (AC-03).
+7. Check the documents the change makes untrue (DOC-01) and the changelog
+   line (DOC-09).
+8. Run the gates, or read their output. Report the real results.
+9. Before reporting a finding, verify it: read the code path again, or run a
+   small test that demonstrates it. Mark each finding as verified or
+   inferred.
 
-- [ ] `npm test` (connection probe), `./test-api.sh` (endpoint smoke),
-  `npx jest` (Jest suite) all pass; report each result, including
-  baseline deltas. There is no lint or build gate in this repo.
-- [ ] If a setup step changed, `SETUP_GUIDE.md`/`README.md` was updated in
-  the same change; if a command or env var changed, `README.md` and
-  `SKILLS.md` were updated too.
+## Output
 
-### Correctness
+```text
+Verdict: approve | approve with nits | request changes
 
-- [ ] Scan-limit logic uses the `User` model helpers (`canScan`,
-  `getScansRemaining`, `incrementScans`, `resetMonthlyScans`) — no new
-  hard-coded `5`/`100` limits; free 5 / basic 100 / premium unlimited
-  preserved.
-- [ ] Auth uses the shared `middleware/auth.js` guard; no local
-  `verifyToken` copies; tokens carry `userId` and routes read
-  `req.userId`, never a client-supplied id.
-- [ ] Error shapes match the repo contract (`{ success, message, data }`);
-  no raw Mongoose/Mongo errors leak to clients.
-- [ ] New behavior has tests in `tests/api.test.js`; no test was deleted,
-  skipped, or weakened to pass.
-- [ ] No deprecated Mongoose options added (`useNewUrlParser`,
-  `useUnifiedTopology`); no new outbound SDKs or external fetches outside
-  `routes/products.js`.
+Findings (most severe first)
+1. [blocker|high|medium|low] path/to/file:line — what is wrong
+   Triggered by: the concrete input or sequence
+   Effect: what the user or owner sees
+   Rule: the rule id, if one applies
+   Fix: the smallest change that resolves it
+   Confidence: verified (how) | inferred
 
-### Security (see security-rules)
+Checked and sound: what you examined and found correct
 
-- [ ] No secret or env value committed; new var names added to `README.md`
-  + `SKILLS.md`.
-- [ ] No new unauthenticated route reading/writing user data; CORS still
-  locked to `FRONTEND_URL`.
-- [ ] `PUT /upgrade` and social-login trust gaps not extended; new
-  unauthenticated write endpoints flagged for a rate-limit cap.
+Gates: each gate command with its result
+```
 
-## Output format
-
-Return:
-
-1. `Verdict`: approve / approve-with-nits / request-changes.
-2. `Findings`: numbered, each with file + line, rule violated, and a
-   concrete fix. Anything not verifiable from an opened file is marked
-   `TODO(owner)`, not a finding.
-3. `Gates`: the three gate results as reported or re-run.
+Report only real findings. If there are two, report two. A finding you
+could not verify from the code is a question for the author, and is labelled
+as one.
 
 ## Must not
 
-- Do not invent commands, URLs, env names, numbers, or schedules; mark
-  anything uncertain as `TODO(owner)`.
-- Do not re-architect in review comments; ask for the smallest fix that
-  satisfies the rule.
+- Do not approve a change whose gates you have not seen pass.
+- Do not rewrite the change. Ask for the smallest fix.
+- Do not raise style points the formatter and linter already decide (CS-01).
+- Do not invent a problem to seem thorough, and do not soften a real one.
+- Do not merge, push or change the files under review.
