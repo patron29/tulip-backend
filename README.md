@@ -105,8 +105,8 @@ Base URL: `http://localhost:5000/api`
 ### Authentication
 - `POST /auth/signup` - Register new user
 - `POST /auth/login` - Email/password login
-- `POST /auth/google` - Google Sign-In
-- `POST /auth/apple` - Apple Sign-In
+- `POST /auth/google` - Google Sign-In, body `{ idToken }` (needs `GOOGLE_CLIENT_ID`)
+- `POST /auth/apple` - Apple Sign-In, body `{ idToken, name? }` (needs `APPLE_CLIENT_ID`)
 - `GET /auth/me` - Get current user (requires auth)
 - `PUT /auth/upgrade` - Upgrade subscription tier (requires auth)
 
