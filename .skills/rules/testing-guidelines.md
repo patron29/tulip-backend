@@ -1,49 +1,71 @@
-# Testing guidelines — tulip-backend
+# Testing guidelines
 
-Always-on testing rules. The suite is Jest 30 + supertest 7 hitting the
-real Express app with a real local MongoDB test database.
+What a change must prove before it is submitted, and how tests are written
+here so that a green run means something.
 
-## Layout and config
+## What every change needs
 
-- Suite lives in `tests/`: `tests/api.test.js` (supertest suite covering
-  health/auth/products/scans/tiers/social) and `tests/setup.js`
-  (sets `NODE_ENV=test`, test `JWT_SECRET`, `MONGODB_TEST_URI`, jest
-  timeout 10000, `global.testHelpers` with `randomEmail`/`randomBarcode`).
-- Config: `jest.config.js` — `testEnvironment: node`,
-  `testMatch: **/tests/**/*.test.js`,
-  `setupFilesAfterEnv: <rootDir>/tests/setup.js`, coverage from
-  `routes/`, `models/`, `middleware/`, `config/` with a 70% global
-  threshold (branches/functions/lines/statements).
-- `server.js` skips DB connect and `listen` when `NODE_ENV=test` and
-  exports `app` for supertest; the suite connects to
-  `MONGODB_TEST_URI` (default `mongodb://localhost:27017/tulip_test`)
-  in `beforeAll` and wipes `User`/`Product` plus closes the connection
-  in `afterAll`.
+- **TG-01** — A change in behaviour ships with a test, in the same change,
+  that fails without it.
+- **TG-02** — A bug fix starts with a test that reproduces the bug. Watch it
+  fail, then fix the code, then watch it pass.
+- **TG-03** — Prove that a new test can fail. Run it against the old code,
+  or break the new code on purpose, and confirm the test notices. A test
+  that cannot fail is worse than no test.
+- **TG-04** — Never delete, skip or weaken a test to get a green run (see
+  AC-12). A skipped test carries, on the line beside it, the reason, who
+  approved it and where it is tracked.
 
-## Commands
+## What to test
 
-- `npx jest` — the ONLY way to run the Jest suite. `npm test` runs
-  `node test-connection.js` (MongoDB/connection probe), NOT Jest.
-- `npx jest --coverage` — coverage report against the 70% thresholds.
-- `npx jest tests/api.test.js -t "<name>"` — run one suite/test by name.
-- Local MongoDB must be reachable (`mongodb://localhost:27017/tulip_test`)
-  or the suite cannot run; `./test-api.sh` needs a running dev server
-  (`npm run dev`) instead.
+- **TG-05** — Test behaviour through the interface callers use. Do not
+  assert on private functions, internal call order or log lines.
+- **TG-06** — Cover the ways it goes wrong, not only the way it goes right:
+  invalid input, missing permission, not found, conflict, timeout, partial
+  failure, and the same request arriving twice.
+- **TG-07** — Test the edges of every range: empty, one, the maximum, one
+  past the maximum; the first and last day; zero and negative amounts.
+- **TG-08** — A change to anything that moves money, deletes data or grants
+  access needs a test for the failure in the middle: what state is left when
+  step two of three fails?
 
-## Conventions
+## How to write them
 
-- New behavior gets co-located tests in `tests/api.test.js` following the
-  existing `describe` blocks (Health Check, Authentication, ...). Use
-  `global.testHelpers.randomEmail()` for unique users; never hard-code an
-  email that a re-run would collide with.
-- Assert the `{ success, data }` envelope and exact status codes. Known
-  contract mismatches are owner calls, not test bugs to paper over: the
-  suite expects `POST /api/scans` → 200 (code returns 201) and history
-  `data` as a bare array (code returns `{ scans, count }`); the suite
-  and `README.md` expect `GET /api/products/:barcode` (router only serves
-  `/scan/:barcode` with a different shape). Do not "fix" these by
-  weakening assertions — align one side per the owner's call.
-- Never delete, skip, or weaken a test to make the suite pass.
-- Never touch the production database from tests: only
-  `MONGODB_TEST_URI`/`tulip_test`. Never run `npm run db:reset` as part
-  of testing — it wipes ALL data.
+- **TG-09** — Tests are deterministic. No real network, no real clock, no
+  randomness without a seed, no dependence on the order tests run in or on
+  what another test left behind.
+- **TG-10** — Replace only what you do not own: the network, time, payment
+  and email providers. Prefer a small fake that behaves like the real thing
+  over a mock that records calls. Whatever a fake returns must match what
+  the real service returns, including its error shape.
+- **TG-11** — Name a test for the behaviour and the condition: "declines the
+  booking when the card hold has lapsed", not "test capture 3".
+- **TG-12** — One reason to fail per test. Arrange, act, assert, in that
+  order, with the assertion on the outcome that matters.
+- **TG-13** — Test data is invented. Never real customer data, never a real
+  credential, never production identifiers.
+
+## Kinds of tests
+
+- **TG-14** — A unit test exercises one module with its neighbours faked.
+  An integration test runs real modules together across a whole flow.
+  Critical flows have at least one integration test, because unit tests with
+  canned answers cannot see how modules disagree.
+- **TG-15** — Extend the existing test harness. Do not add a second
+  framework, runner or style of fake without a decision record.
+
+## Running and reporting
+
+- **TG-16** — Run the whole suite before submitting, not only the tests you
+  touched.
+- **TG-17** — Report the real numbers: how many ran, passed, failed and were
+  skipped. A failure that predates your change is named, not hidden (see
+  AC-13).
+- **TG-18** — Coverage is a floor, not a goal. Do not write tests that
+  execute code without asserting anything in order to raise a number.
+
+## This project's test setup
+
+- **TG-19** — Tests are in `tests/` and run with Jest and Supertest against a
+  local MongoDB. The address is fixed in `tests/setup.js`, and the tests delete
+  what is in that database. Never change it to a real one.

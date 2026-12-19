@@ -1,76 +1,77 @@
-# Coding standards — tulip-backend
+# Coding standards
 
-Always-on rules for every change. Each rule below traces to a real repo
-file; there is no lint config or TypeScript in this repo.
+Style, naming and the habits that keep this codebase easy to change. The
+first section holds for any language. The last section is where this
+project records its own conventions.
 
-## Language and strictness
+## Style and naming
 
-- Language: plain JavaScript (CommonJS `require`), Node >= 16 per
-  `package.json` engines (file: `package.json`). No TypeScript, no Babel,
-  no build step — keep it that way unless the owner decides otherwise.
-- No lint gate exists (no eslint/prettier config in the repo). Match the
-  surrounding file style by hand: 2-space indent, single quotes,
-  semicolons, `// file header` comment on route/model files.
-- Change only the files the task needs. No re-architecting, renames, or
-  migrations as a side effect.
+- **CS-01** — The formatter and linter configuration in the repository is
+  the authority on style. Run them; do not argue with them, and do not
+  hand-format against them.
+- **CS-02** — Match the file you are in: its naming, its layout, its error
+  handling, its test style. Consistency with neighbours beats personal
+  preference.
+- **CS-03** — Name things for what they mean in the problem, not for their
+  type or their history. Spell words out. Use the unit in the name when a
+  number has one (`timeoutMs`, `price_cents`).
+- **CS-04** — Never weaken a compiler, type-checker or linter setting. A
+  suppression is a last resort, covers one line, and carries a comment
+  saying why it is safe.
 
-## Imports and module layout
+## Structure
 
-- Layout (from `server.js` plus the directory listing): `server.js` is the
-  app entry (CORS, JSON body parsing, route mounts, `/api/health`, error
-  + 404 handlers, exports `app`); `config/db.js` holds `connectDB()`;
-  `middleware/auth.js` holds the JWT auth guard; `models/` holds Mongoose
-  schemas (`User.js`, `Scan.js`, `Product.js`); `routes/` holds Express
-  routers mounted at `/api/auth`, `/api/scans`, `/api/products`;
-  `scripts/` holds one-shot DB scripts; `tests/` holds the Jest suite.
-- New modules go in the matching directory: new endpoints in the existing
-  router for that resource, new schemas in `models/`, shared guards in
-  `middleware/`. Do not create parallel homes (no second auth helper).
-- Auth boundary: every router except the health check must use the shared
-  guard `middleware/auth.js` (`req.userId` + `req.user`, tokens carry
-  `userId`). Never copy a local `verifyToken` into a router —
-  `routes/products.js` currently carries a broken local copy (references
-  `jwt` without requiring `jsonwebtoken`, reads `decoded.id` while tokens
-  carry `userId`); delete it and use `middleware/auth.js`.
+- **CS-05** — A function does one thing. Keep decisions (pure code) apart
+  from actions (network, disk, clock, database) so the decisions can be
+  tested without the actions.
+- **CS-06** — Check data where it enters the system: requests, files,
+  environment, third-party responses. Check its type, its size and its
+  range. Past that boundary, trust the types.
+- **CS-07** — Handle an error where something useful can be done about it.
+  Never swallow one. An empty `catch` or a bare `except` needs a comment
+  that says why ignoring it is correct.
+- **CS-08** — Anything that can be retried or delivered twice must be safe
+  to run twice. A check followed by a write on shared state needs a guard:
+  a unique constraint, a transaction or a conditional update.
+- **CS-09** — Set a timeout on every call that leaves the process.
+- **CS-10** — Configuration comes from the environment or a config file,
+  never from constants scattered through the code. No value that differs
+  between environments is hard-coded.
 
-## Domain conventions
+## Values that are easy to get wrong
 
-Declare each convention the codebase follows, with file evidence:
+- **CS-11** — Money that is charged or stored is an integer count of the
+  smallest unit (cents), with its currency. Never floating point. Formatting
+  happens at display time only.
+- **CS-12** — Store instants in UTC and convert at the edge. Name the time
+  zone whenever a calendar date depends on one. Ranges are half-open: start
+  included, end excluded.
+- **CS-13** — Build SQL, shell commands, HTML and file paths with the
+  library's safe interface (parameters, argument lists, escaping, path
+  joins), never by gluing strings together (see SEC-04).
 
-- **API envelope:** JSON `{ success: bool, message?: string, data?: any }`
-  (see `server.js` health/404/error handlers, `middleware/auth.js`,
-  `routes/auth.js`). New endpoints must return this envelope; never leak
-  raw Mongoose/Mongo errors to clients — log details server-side and
-  return a generic message.
-- **Scan limits:** tiered monthly limits enforced in code — free 5, basic
-  100, premium unlimited (see `models/User.js` `canScan` /
-  `getScansRemaining` / `incrementScans` / `resetMonthlyScans`, and the
-  checks in `routes/products.js` `/scan/:barcode` and `routes/scans.js`).
-  Keep limits in one place per model; do not hard-code `5`/`100` at new
-  call sites — use the `User` model helpers.
-- **Dates:** `scannedAt` defaults to now (`models/Scan.js`);
-  `lastScanReset` tracks the monthly reset window (`models/User.js`).
-  Store UTC dates; format for display only at the edge.
-- **Logging:** server code logs details with `console.error` on failures
-  (see `server.js` error handler, `config/db.js`). Never log secrets,
-  tokens, or full PII (emails, password hashes).
-- **Dead code:** `routes/users.js` is 0 bytes and mounted nowhere in
-  `server.js` — do not import or mount it; delete or implement it only on
-  explicit owner request.
+## Hygiene
 
-## Third-party usage limits
+- **CS-14** — No dead code, commented-out code, debug output or stray
+  `TODO` without an owner in a commit.
+- **CS-15** — A comment says why, not what. When you change code, fix or
+  delete the comments it makes untrue.
+- **CS-16** — Add a dependency only when the standard library and existing
+  dependencies cannot reasonably do the job. Say why in the commit message.
+  Commit the lockfile, or pin exact versions where there is none.
+- **CS-17** — Logs carry a scope and an identifier, never a secret and never
+  personal data (see SEC-12).
+- **CS-18** — Do not change a public interface (an API route, a command, a
+  file format, a database column other code reads) without updating every
+  caller and recording it in `CHANGELOG.md`.
 
-- Mongoose 8 only (`config/db.js`, `models/*`). Do not add deprecated
-  connection options (`useNewUrlParser`, `useUnifiedTopology` are no-ops
-  under Mongoose 8; they still linger in `config/db.js` and
-  `tests/api.test.js` — remove on touch, do not copy).
-- `jsonwebtoken` for JWT only, verified server-side in `middleware/auth.js`
-  with `process.env.JWT_SECRET`. Social login (`POST /api/auth/google`,
-  `POST /api/auth/apple` in `routes/auth.js`) currently trusts
-  client-supplied `googleId`/`appleId` with no ID-token verification —
-  do not extend this pattern; verification is an owner decision.
-- External product lookup fallback lives in `routes/products.js`
-  (`fetchFromExternalAPI`, Open Food Facts). Keep external fetches inside
-  that route module; no new outbound SDKs without owner approval.
-- CORS is locked to `process.env.FRONTEND_URL` (default
-  `http://localhost:3000`) in `server.js` — do not open it to `*`.
+## This project's conventions
+
+- **CS-19** — Plain CommonJS on Node 22 or newer. There is no linter and no
+  build step; match the file you are in.
+- **CS-20** — Answers are `{ success, data }` or `{ success, message }` with
+  the fitting status.
+- **CS-21** — Plan limits come from the methods in `models/User.js`; do not
+  write the numbers again in a route.
+- **CS-22** — `config/db.js` must not stop the process on Vercel, so that
+  `/api/health` still answers.
